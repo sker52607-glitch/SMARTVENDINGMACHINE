@@ -1,0 +1,1749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Vending Machine — Dispense &amp; Inventory</title>
+<style>
+/* Load Google Fonts matching the original design */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --ink: #17231f;
+  --muted: #77827c;
+  --cream: #f5f6f1;
+  --white: #fff;
+  --green: #c9f36a;
+  --deep: #183b31;
+  --line: #e7ebe3;
+  --shadow: 0 18px 55px rgba(26,49,39,.09);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: "Times New Roman", Times, serif;
+  font-size: 13px;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.wrap {
+  max-width: 1220px;
+  margin: auto;
+  padding: 0 34px;
+}
+
+/* Minimal Top Navigation Bar */
+nav {
+  height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font: 800 17px Manrope, sans-serif;
+  letter-spacing: -.8px;
+  white-space: nowrap;
+}
+
+.brand span {
+  color: #7eaa37;
+}
+
+.navlinks {
+  display: flex;
+  gap: 34px;
+  color: #64716a;
+}
+
+.navlinks a {
+  color: inherit;
+  text-decoration: none;
+  transition: color .18s ease;
+}
+
+.navlinks a:hover {
+  color: var(--ink);
+}
+
+.navright {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.esp-config-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 4px 10px;
+}
+
+.esp-ip-input {
+  border: 0;
+  outline: none;
+  background: transparent;
+  width: 128px;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.status {
+  color: #53745c;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  background: #79c65a;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #e4f2d8;
+}
+
+.status.offline {
+  color: #a34d45;
+}
+
+.status.offline .dot {
+  background: #d46a5e;
+  box-shadow: 0 0 0 4px #fce9e7;
+}
+
+/* Shared Section & Heading Styles */
+.eyebrow {
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #729344;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.eyebrow:before {
+  content: '';
+  width: 24px;
+  height: 1px;
+  background: #8eae55;
+}
+
+.admin-section {
+  padding: 36px 0 38px;
+}
+
+.admin-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  margin: 0 0 22px;
+  gap: 16px;
+}
+
+.admin-title h2 {
+  font: 800 29px Manrope, sans-serif;
+  letter-spacing: -1.2px;
+  margin: 8px 0 0;
+}
+
+.admin-title p {
+  color: var(--muted);
+  margin: 7px 0 0;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #edf0e9;
+  border-radius: 17px;
+  padding: 21px;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.panel-head h3 {
+  font: 700 14px Manrope, sans-serif;
+  margin: 0;
+}
+
+.panel-head span {
+  color: #8a958e;
+}
+
+/* Buttons & Badges */
+.primary,
+.secondary {
+  border: 0;
+  border-radius: 30px;
+  padding: 12px 20px;
+  font-weight: 700;
+}
+
+.primary {
+  background: var(--deep);
+  color: white;
+}
+
+.secondary {
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.small-btn {
+  border: 0;
+  background: var(--deep);
+  color: #fff;
+  border-radius: 20px;
+  padding: 10px 16px;
+  transition: opacity .18s ease, transform .15s ease;
+}
+
+.small-btn:hover {
+  opacity: .92;
+}
+
+.small-btn.ghost {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #edf6e7;
+  color: #58853d;
+  white-space: nowrap;
+}
+
+.badge.low {
+  background: #fff3df;
+  color: #a87528;
+}
+
+.badge.out {
+  background: #fce9e7;
+  color: #b65b50;
+}
+
+/* =========================================================
+   SECTION 1: DISPENSE MENU STYLES
+   ========================================================= */
+.dispense-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.dispense-card {
+  background: #fff;
+  border: 1px solid #edf0e9;
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.dispense-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow);
+}
+
+.dispense-card.is-out {
+  opacity: .72;
+}
+
+.dispense-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.sku-pill {
+  background: var(--cream);
+  border: 1px solid var(--line);
+  color: #59675e;
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-weight: 700;
+  letter-spacing: .4px;
+}
+
+.dispense-name {
+  font: 700 18px Manrope, sans-serif;
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+
+.dispense-stock-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  color: #6f7c74;
+}
+
+.dispense-stock-count {
+  font: 700 14px Manrope, sans-serif;
+  color: var(--ink);
+}
+
+.dispense-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 4px 6px;
+}
+
+.qty-stepper button {
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.qty-stepper button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.qty-stepper span {
+  min-width: 20px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.dispense-btn {
+  flex: 1;
+  border: 0;
+  background: var(--deep);
+  color: #fff;
+  border-radius: 24px;
+  padding: 9px 14px;
+  font-weight: 700;
+  transition: opacity .18s ease, background .18s ease;
+}
+
+.dispense-btn:hover:not(:disabled) {
+  opacity: .92;
+}
+
+.dispense-btn:disabled {
+  background: #b9c2bc;
+  cursor: not-allowed;
+}
+
+/* Dispense Status & History Panel */
+.dispense-status-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1.35fr;
+  gap: 16px;
+}
+
+.status-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.status-indicator-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.status-state-title {
+  font: 700 14px Manrope, sans-serif;
+  color: var(--ink);
+  margin: 0 0 2px;
+}
+
+.status-state-sub {
+  color: var(--muted);
+  margin: 0;
+}
+
+.progress-track {
+  width: 100%;
+  height: 8px;
+  background: #eef1eb;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #7eaa37, #183b31);
+  border-radius: 10px;
+  transition: width .12s linear;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 148px;
+  overflow-y: auto;
+}
+
+.history-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--cream);
+  border: 1px solid #edf0e9;
+  border-radius: 10px;
+}
+
+.history-time {
+  color: var(--muted);
+}
+
+.history-item {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.history-sku {
+  color: #59675e;
+}
+
+.history-qty {
+  color: #53745c;
+  font-weight: 700;
+}
+
+.empty-history {
+  color: var(--muted);
+  padding: 14px 0;
+}
+
+/* =========================================================
+   SECTION 2: INVENTORY MANAGEMENT STYLES
+   ========================================================= */
+.table-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  gap: 12px;
+}
+
+.searchbox {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 11px;
+  width: 210px;
+  outline: none;
+  background: #fff;
+}
+
+.searchbox:focus {
+  border-color: #9bc66c;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.inventory-table th {
+  text-align: left;
+  color: #8b968e;
+  font-weight: 500;
+  padding: 11px 9px;
+  border-bottom: 1px solid var(--line);
+}
+
+.inventory-table td {
+  padding: 13px 9px;
+  border-bottom: 1px solid #f0f2ed;
+}
+
+.item-name {
+  font-weight: 700;
+  color: #26352d;
+}
+
+.item-sub {
+  display: block;
+  color: #929c94;
+  margin-top: 3px;
+}
+
+.table-action-btn {
+  border: 0;
+  border-radius: 15px;
+  padding: 6px 10px;
+  background: #edf4e6;
+  color: #365b2c;
+  margin-right: 4px;
+  transition: opacity .15s ease;
+}
+
+.table-action-btn:hover:not(:disabled) {
+  opacity: .85;
+}
+
+.table-action-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.table-action-btn.remove {
+  background: #faecea;
+  color: #a34d45;
+}
+
+/* Modal Styles */
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: #10251dcc;
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal.open {
+  display: flex;
+}
+
+.modal-card {
+  width: min(480px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 25px 80px #0003;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.modal-head h2 {
+  font: 800 22px Manrope, sans-serif;
+  margin: 0;
+}
+
+.close-btn {
+  border: 0;
+  background: #eff3eb;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.modal-card label {
+  display: block;
+  color: #68766d;
+  margin: 12px 0;
+}
+
+.modal-card input {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin-top: 6px;
+  font: inherit;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+/* =========================================================
+   SECTION 3: ADMIN PANEL STYLES
+   ========================================================= */
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-field label {
+  display: block;
+  color: #68766d;
+  margin-bottom: 5px;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 13px;
+}
+
+.admin-field input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  outline: none;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 13px;
+}
+
+.admin-field input:focus {
+  border-color: #9bc66c;
+}
+
+.admin-actions-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.admin-lock-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.admin-lock-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-modal-error {
+  color: #a34d45;
+  margin: 8px 0 0;
+  min-height: 16px;
+}
+
+.inventory-locked-card {
+  text-align: center;
+  padding: 28px 20px;
+}
+
+.inventory-locked-card p {
+  color: var(--muted);
+  margin: 10px 0 18px;
+}
+
+/* Footer & Toast */
+.footer {
+  border-top: 1px solid var(--line);
+  padding: 24px 0 35px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #89938d;
+}
+
+.reset-link {
+  border: 0;
+  background: transparent;
+  color: #64716a;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.reset-link:hover {
+  color: var(--ink);
+}
+
+.toast {
+  position: fixed;
+  bottom: 25px;
+  left: 50%;
+  transform: translate(-50%, 20px);
+  background: #172b23;
+  color: white;
+  padding: 12px 20px;
+  border-radius: 30px;
+  opacity: 0;
+  transition: .25s;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Readability Rule: Information text uses Times New Roman, 13px */
+p,
+.navlinks,
+.status,
+.eyebrow,
+.inventory-table,
+.item-sub,
+.badge,
+.searchbox,
+.small-btn,
+.modal-card label,
+.table-action-btn,
+.toast,
+.sku-pill,
+.dispense-meta,
+.dispense-stock,
+.qty-stepper,
+.dispense-btn,
+.status-state-sub,
+.history-row,
+.empty-history,
+.footer,
+.reset-link {
+  font-family: "Times New Roman", Times, serif;
+  font-size: 13px;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1024px) {
+  .dispense-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dispense-status-grid,
+  .admin-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 800px) {
+  .wrap {
+    padding: 0 20px;
+  }
+  .navlinks {
+    gap: 18px;
+  }
+}
+
+@media (max-width: 560px) {
+  .status {
+    display: none;
+  }
+  .dispense-grid {
+    grid-template-columns: 1fr;
+  }
+  .admin-title {
+    align-items: start;
+    flex-direction: column;
+  }
+  .table-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .searchbox {
+    width: 100%;
+  }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Minimal Top Navigation Bar -->
+  <nav>
+    <div class="brand">SMART <span>VENDING MACHINE</span></div>
+    <div class="navlinks">
+      <a href="#dispense">Dispense</a>
+      <a href="#inventory" onclick="if (!isAdminUnlocked) { openAdminAuthModal('Only admin can access inventory management. Enter password to continue.'); }">Inventory</a>
+      <a href="#admin">Admin</a>
+    </div>
+    <div class="navright">
+      <div class="esp-config-bar" title="ESP32-S3 IP address on Retr0 hotspot">
+        <label for="espIpInput" style="color:var(--muted);">ESP32 IP:</label>
+        <input id="espIpInput" class="esp-ip-input" type="text" value="172.20.10.13" aria-label="ESP32-S3 IP address">
+        <button type="button" class="small-btn ghost" style="padding:5px 10px;" onclick="saveEspIp()">Save</button>
+      </div>
+      <div class="status" id="espStatusIndicator"><i class="dot"></i> ESP32 READY</div>
+    </div>
+  </nav>
+
+  <!-- SECTION 1: DISPENSE MENU -->
+  <section class="admin-section" id="dispense">
+    <div class="admin-title">
+      <div>
+        <div class="eyebrow">Web keypad replacement</div>
+        <h2>Dispense menu</h2>
+        <p>Order and dispense items directly from the website to your ESP32-S3 controller.</p>
+      </div>
+    </div>
+
+    <!-- Live Dispense Item Cards -->
+    <div class="dispense-grid" id="dispenseGrid"></div>
+
+    <!-- Live Dispense Status & Recent History -->
+    <div class="dispense-status-grid">
+      <div class="panel status-box">
+        <div class="panel-head" style="margin-bottom:0">
+          <h3>Dispense status</h3>
+          <span id="machineStateBadge" class="badge">Idle</span>
+        </div>
+        <div class="status-indicator-row">
+          <div>
+            <div class="status-state-title" id="statusTitle">Machine Ready</div>
+            <p class="status-state-sub" id="statusSubtitle">Select an item and click Dispense Now to trigger the ESP32-S3.</p>
+          </div>
+          <span id="statusPercent" style="font:700 14px Manrope, sans-serif; color:var(--deep);">0%</span>
+        </div>
+        <div class="progress-track" aria-label="Dispense progress">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head" style="margin-bottom:12px">
+          <h3>Recent dispense history</h3>
+          <button class="small-btn ghost" id="clearHistoryBtn" onclick="clearHistory()">Clear log</button>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: INVENTORY MANAGEMENT -->
+  <section class="admin-section" id="inventory">
+    <div class="admin-title">
+      <div>
+        <div class="eyebrow">Stock control</div>
+        <h2>Inventory management</h2>
+        <p>Monitor product quantities and identify items that need restocking.</p>
+      </div>
+      <button class="small-btn" onclick="openProductForm()">＋ Add product</button>
+    </div>
+
+    <div class="panel inventory-locked-card" id="inventoryLockedPanel">
+      <span class="badge low">Admin only</span>
+      <p>Inventory management is restricted to unlocked admins. Enter the admin password to view, restock, or manage stock.</p>
+      <button type="button" class="small-btn" onclick="openAdminAuthModal('Only admin can access inventory management. Enter password to continue.')">Unlock inventory</button>
+    </div>
+
+    <div class="panel" id="inventoryUnlockedContent" style="display:none;">
+      <div class="table-actions">
+        <div class="panel-head" style="margin:0">
+          <h3>Current stock</h3>
+        </div>
+        <input class="searchbox" id="inventorySearch" placeholder="Search products..." oninput="filterInventory()">
+      </div>
+      <div class="table-wrap">
+        <table class="inventory-table" id="inventoryTable">
+          <thead>
+            <tr>
+              <th>PRODUCT</th>
+              <th>SKU</th>
+              <th>QUANTITY</th>
+              <th>STATUS</th>
+              <th>ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: ADMIN -->
+  <section class="admin-section" id="admin">
+    <div class="admin-title">
+      <div>
+        <div class="eyebrow">Controller &amp; data</div>
+        <h2>Admin</h2>
+        <p>Password-protected controls for restocking inventory, controller setup, and maintenance.</p>
+      </div>
+      <div class="admin-actions-row" id="adminHeaderActions">
+        <button type="button" class="small-btn" id="adminUnlockBtn" onclick="openAdminAuthModal()">Unlock admin</button>
+        <button type="button" class="small-btn ghost" id="adminLockBtn" onclick="lockAdmin()" style="display:none;">Lock admin</button>
+      </div>
+    </div>
+
+    <div class="panel" id="adminLockedPanel">
+      <div class="admin-lock-bar">
+        <div class="admin-lock-state">
+          <span class="badge low">Locked</span>
+          <span style="color:var(--muted);">Default admin password: <strong>admin123</strong></span>
+        </div>
+        <button type="button" class="small-btn" onclick="openAdminAuthModal()">Enter admin password</button>
+      </div>
+      <p style="color:var(--muted);margin:0;">Only unlocked admins can restock inventory (+1, +5, -1, add/rename/remove items) or change controller and maintenance settings.</p>
+    </div>
+
+    <div id="adminUnlockedContent" style="display:none;">
+      <div class="admin-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>ESP32-S3 controller</h3>
+            <span id="adminEspEndpoint">http://172.20.10.13</span>
+          </div>
+          <form class="admin-form" id="adminEspForm" onsubmit="saveAdminEspSettings(event)">
+            <div class="admin-field">
+              <label for="adminEspIpInput">ESP32-S3 IP address</label>
+              <input id="adminEspIpInput" type="text" value="172.20.10.13" required>
+            </div>
+            <div class="admin-actions-row">
+              <button type="submit" class="small-btn">Save controller IP</button>
+              <button type="button" class="small-btn ghost" onclick="testEsp32Connection()">Test connection</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Admin password &amp; maintenance</h3>
+            <span>Protected</span>
+          </div>
+          <form class="admin-form" id="adminPasswordForm" onsubmit="changeAdminPassword(event)" style="margin-bottom:14px;">
+            <div class="admin-field">
+              <label for="newAdminPasswordInput">New admin password</label>
+              <input id="newAdminPasswordInput" type="password" minlength="4" maxlength="40" placeholder="Enter new password" required>
+            </div>
+            <div class="admin-actions-row">
+              <button type="submit" class="small-btn">Update password</button>
+            </div>
+          </form>
+          <div class="admin-actions-row">
+            <button type="button" class="small-btn ghost" onclick="clearHistory()">Clear dispense log</button>
+            <button type="button" class="small-btn ghost" onclick="resetDemoData()">Reset default inventory</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div>© 2026 SMART VENDING MACHINE. WEB DISPENSE &amp; INVENTORY.</div>
+    <div>
+      <button class="reset-link" onclick="resetDemoData()">Reset default inventory</button>
+    </div>
+  </footer>
+</div>
+
+<!-- Toast Notification -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- Add Product Modal -->
+<div id="productModal" class="modal" aria-hidden="true">
+  <form class="modal-card" id="productForm">
+    <div class="modal-head">
+      <h2>Add inventory item</h2>
+      <button type="button" class="close-btn" onclick="closeProductForm()" aria-label="Close modal">×</button>
+    </div>
+    <label>
+      Slot / item name
+      <input required id="newName" maxlength="40" placeholder="e.g. Slot 4">
+    </label>
+    <label>
+      Quantity
+      <input required id="newQty" type="number" min="0" step="1" value="5" placeholder="5">
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="secondary" onclick="closeProductForm()">Cancel</button>
+      <button type="submit" class="primary">Save product</button>
+    </div>
+  </form>
+</div>
+
+<!-- Rename Product Modal -->
+<div id="renameModal" class="modal" aria-hidden="true">
+  <form class="modal-card" id="renameForm">
+    <div class="modal-head">
+      <h2>Rename item</h2>
+      <button type="button" class="close-btn" onclick="closeRenameForm()" aria-label="Close modal">×</button>
+    </div>
+    <input type="hidden" id="renameId">
+    <label>
+      New slot / item name
+      <input required id="renameInput" maxlength="40" placeholder="Enter new name">
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="secondary" onclick="closeRenameForm()">Cancel</button>
+      <button type="submit" class="primary">Save name</button>
+    </div>
+  </form>
+</div>
+
+<!-- Admin Password Modal -->
+<div id="adminAuthModal" class="modal" aria-hidden="true">
+  <form class="modal-card" id="adminAuthForm" onsubmit="submitAdminPassword(event)">
+    <div class="modal-head">
+      <h2>Admin password required</h2>
+      <button type="button" class="close-btn" onclick="closeAdminAuthModal()" aria-label="Close modal">×</button>
+    </div>
+    <p id="adminAuthReason" style="color:var(--muted);margin:0 0 8px;">Enter the admin password to restock or manage inventory.</p>
+    <label>
+      Password
+      <input required id="adminPasswordInput" type="password" maxlength="40" placeholder="Enter admin password">
+    </label>
+    <p class="admin-modal-error" id="adminAuthError" role="alert"></p>
+    <div class="modal-actions">
+      <button type="button" class="secondary" onclick="closeAdminAuthModal()">Cancel</button>
+      <button type="submit" class="primary">Unlock admin</button>
+    </div>
+  </form>
+</div>
+
+<script>
+const STORAGE_KEY = 'smart_vending_machine_3slot_v3';
+const ESP_IP_STORAGE_KEY = 'smart_vending_machine_esp_ip_v1';
+const ADMIN_PASS_STORAGE_KEY = 'smart_vending_machine_admin_pass_v1';
+const DEFAULT_ESP_IP = '172.20.10.13';
+const DEFAULT_ADMIN_PASSWORD = 'admin123';
+
+// Default 3-slot vending machine items (no pictures, no emojis, no prices)
+const defaultProducts = [
+  { id: 1, name: 'Slot 1', sku: 'SLOT-001', qty: 5 },
+  { id: 2, name: 'Slot 2', sku: 'SLOT-002', qty: 5 },
+  { id: 3, name: 'Slot 3', sku: 'SLOT-003', qty: 5 }
+];
+
+let state = loadState();
+let espIp = loadEspIp();
+let selectedQty = {};
+let isDispensing = false;
+let isAdminUnlocked = false;
+let pendingAdminAction = null;
+
+function loadEspIp() {
+  try {
+    const saved = localStorage.getItem(ESP_IP_STORAGE_KEY);
+    if (saved && saved.trim()) {
+      return saved.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    }
+  } catch (err) {
+    console.warn('Could not load saved ESP IP:', err);
+  }
+  return DEFAULT_ESP_IP;
+}
+
+function syncEspIpInputs() {
+  const topInput = document.getElementById('espIpInput');
+  const adminInput = document.getElementById('adminEspIpInput');
+  const endpointLabel = document.getElementById('adminEspEndpoint');
+  if (topInput) topInput.value = espIp;
+  if (adminInput) adminInput.value = espIp;
+  if (endpointLabel) endpointLabel.textContent = `http://${espIp}`;
+}
+
+function applyEspIp(rawValue) {
+  const cleaned = (rawValue || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  if (!cleaned) {
+    showToast('Please enter a valid ESP32-S3 IP address');
+    return;
+  }
+  espIp = cleaned;
+  syncEspIpInputs();
+  try {
+    localStorage.setItem(ESP_IP_STORAGE_KEY, cleaned);
+  } catch (err) {
+    console.warn('Could not save ESP IP:', err);
+  }
+  setEspReachable(true);
+  showToast(`ESP32-S3 target set to http://${cleaned}`);
+}
+
+function saveEspIp() {
+  const input = document.getElementById('espIpInput');
+  applyEspIp(input ? input.value : '');
+}
+
+function saveAdminEspSettings(event) {
+  event.preventDefault();
+  const adminInput = document.getElementById('adminEspIpInput');
+  applyEspIp(adminInput ? adminInput.value : '');
+}
+
+async function testEsp32Connection() {
+  const url = `http://${espIp}/`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    await fetch(url, {
+      mode: 'no-cors',
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    setEspReachable(true);
+    showToast(`ESP32-S3 reachable at http://${espIp}`);
+  } catch (err) {
+    setEspReachable(false);
+    showToast(`Could not reach ESP32-S3 at http://${espIp}`);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function getAdminPassword() {
+  try {
+    const saved = localStorage.getItem(ADMIN_PASS_STORAGE_KEY);
+    if (saved && saved.length > 0) return saved;
+  } catch (err) {
+    console.warn('Could not read saved admin password:', err);
+  }
+  return DEFAULT_ADMIN_PASSWORD;
+}
+
+function setAdminPassword(nextPassword) {
+  try {
+    localStorage.setItem(ADMIN_PASS_STORAGE_KEY, nextPassword);
+  } catch (err) {
+    console.warn('Could not save admin password:', err);
+  }
+}
+
+function openAdminAuthModal(reasonText, onSuccessAction) {
+  pendingAdminAction = typeof onSuccessAction === 'function' ? onSuccessAction : null;
+  const reasonEl = document.getElementById('adminAuthReason');
+  const errEl = document.getElementById('adminAuthError');
+  const inputEl = document.getElementById('adminPasswordInput');
+  if (reasonEl) {
+    reasonEl.textContent = reasonText || 'Enter the admin password to restock or manage inventory.';
+  }
+  if (errEl) errEl.textContent = '';
+  if (inputEl) inputEl.value = '';
+  const modal = document.getElementById('adminAuthModal');
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  if (inputEl) inputEl.focus();
+}
+
+function closeAdminAuthModal() {
+  pendingAdminAction = null;
+  const modal = document.getElementById('adminAuthModal');
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+  const errEl = document.getElementById('adminAuthError');
+  if (errEl) errEl.textContent = '';
+}
+
+function submitAdminPassword(event) {
+  event.preventDefault();
+  const inputEl = document.getElementById('adminPasswordInput');
+  const errEl = document.getElementById('adminAuthError');
+  const entered = inputEl ? inputEl.value : '';
+  if (entered !== getAdminPassword()) {
+    if (errEl) errEl.textContent = 'Incorrect admin password.';
+    if (inputEl) {
+      inputEl.focus();
+      inputEl.select();
+    }
+    return;
+  }
+  const actionToRun = pendingAdminAction;
+  isAdminUnlocked = true;
+  closeAdminAuthModal();
+  renderAll();
+  showToast('Admin unlocked');
+  if (actionToRun) {
+    actionToRun();
+  }
+}
+
+function lockAdmin() {
+  isAdminUnlocked = false;
+  renderAll();
+  showToast('Admin locked');
+}
+
+function requireAdmin(reasonText, actionFn) {
+  if (isAdminUnlocked) {
+    actionFn();
+    return;
+  }
+  openAdminAuthModal(reasonText, actionFn);
+}
+
+function changeAdminPassword(event) {
+  event.preventDefault();
+  if (!isAdminUnlocked) {
+    openAdminAuthModal('Unlock admin first to change the password.');
+    return;
+  }
+  const inputEl = document.getElementById('newAdminPasswordInput');
+  const nextPass = inputEl ? inputEl.value.trim() : '';
+  if (nextPass.length < 4) {
+    showToast('Password must be at least 4 characters');
+    return;
+  }
+  setAdminPassword(nextPass);
+  if (inputEl) inputEl.value = '';
+  showToast('Admin password updated');
+}
+
+function renderAdminSection() {
+  const lockedPanel = document.getElementById('adminLockedPanel');
+  const unlockedContent = document.getElementById('adminUnlockedContent');
+  const unlockBtn = document.getElementById('adminUnlockBtn');
+  const lockBtn = document.getElementById('adminLockBtn');
+  if (lockedPanel) lockedPanel.style.display = isAdminUnlocked ? 'none' : 'block';
+  if (unlockedContent) unlockedContent.style.display = isAdminUnlocked ? 'block' : 'none';
+  if (unlockBtn) unlockBtn.style.display = isAdminUnlocked ? 'none' : 'inline-block';
+  if (lockBtn) lockBtn.style.display = isAdminUnlocked ? 'inline-block' : 'none';
+}
+
+function setEspReachable(reachable) {
+  const el = document.getElementById('espStatusIndicator');
+  if (!el) return;
+  if (reachable) {
+    el.classList.remove('offline');
+    el.innerHTML = '<i class="dot"></i> ESP32 READY';
+  } else {
+    el.classList.add('offline');
+    el.innerHTML = '<i class="dot"></i> ESP32 UNREACHABLE';
+  }
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.products)) {
+        return {
+          products: parsed.products,
+          history: Array.isArray(parsed.history) ? parsed.history : []
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load saved state:', err);
+  }
+  return {
+    products: defaultProducts.map(item => ({ ...item })),
+    history: []
+  };
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn('Could not save state:', err);
+  }
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
+}
+
+function showToast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(window.toastTimer);
+  window.toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+function getStatusBadge(qty) {
+  if (qty <= 0) return '<span class="badge out">Out of stock</span>';
+  if (qty <= 3) return '<span class="badge low">Low stock</span>';
+  return '<span class="badge">In stock</span>';
+}
+
+function syncSelectedQuantities() {
+  state.products.forEach(p => {
+    if (p.qty <= 0) {
+      selectedQty[p.id] = 0;
+    } else {
+      const current = selectedQty[p.id] || 1;
+      selectedQty[p.id] = Math.min(Math.max(1, current), p.qty);
+    }
+  });
+}
+
+function changeDispenseQty(id, delta) {
+  if (isDispensing) return;
+  const p = state.products.find(x => x.id === id);
+  if (!p || p.qty <= 0) return;
+  const next = (selectedQty[id] || 1) + delta;
+  if (next >= 1 && next <= p.qty) {
+    selectedQty[id] = next;
+    renderDispenseMenu();
+  }
+}
+
+function getLaneForProduct(product) {
+  const skuMatch = String(product.sku || '').match(/(\d+)$/);
+  const candidate = skuMatch ? Number(skuMatch[1]) : Number(product.id);
+  return candidate >= 1 && candidate <= 3 ? candidate : null;
+}
+
+async function triggerEsp32Lane(lane) {
+  const url = `http://${espIp}/dispense?lane=${lane}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    await fetch(url, {
+      mode: 'no-cors',
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    setEspReachable(true);
+    return true;
+  } catch (err) {
+    setEspReachable(false);
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function dispenseItem(id) {
+  if (isDispensing) {
+    showToast('Machine is currently dispensing. Please wait.');
+    return;
+  }
+
+  const p = state.products.find(x => x.id === id);
+  if (!p || p.qty <= 0) {
+    showToast('This item is out of stock.');
+    return;
+  }
+
+  const lane = getLaneForProduct(p);
+  if (!lane) {
+    showToast('No ESP32-S3 lane (1-3) mapped to this item.');
+    return;
+  }
+
+  const qtyToDispense = Math.min(Math.max(1, selectedQty[id] || 1), p.qty);
+  isDispensing = true;
+  renderDispenseMenu();
+
+  const badge = document.getElementById('machineStateBadge');
+  const title = document.getElementById('statusTitle');
+  const subtitle = document.getElementById('statusSubtitle');
+  badge.className = 'badge low';
+  badge.textContent = 'Sending';
+  title.textContent = `Sending Lane ${lane} command...`;
+  subtitle.textContent = `Contacting ESP32-S3 at http://${espIp}/dispense?lane=${lane}`;
+
+  try {
+    for (let i = 0; i < qtyToDispense; i++) {
+      await triggerEsp32Lane(lane);
+    }
+  } catch (err) {
+    isDispensing = false;
+    badge.className = 'badge out';
+    badge.textContent = 'Error';
+    title.textContent = 'ESP32-S3 Unreachable';
+    subtitle.textContent = `Check that your device is on Retr0 and ESP32-S3 IP (${espIp}) is active.`;
+    renderDispenseMenu();
+    showToast(`Failed to reach ESP32-S3 at ${espIp}`);
+    return;
+  }
+
+  p.qty -= qtyToDispense;
+  if (p.qty === 0) {
+    selectedQty[id] = 0;
+  } else {
+    selectedQty[id] = Math.min(selectedQty[id] || 1, p.qty);
+  }
+
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  state.history.unshift({
+    time: timeStr,
+    name: p.name,
+    sku: p.sku,
+    qty: qtyToDispense
+  });
+  if (state.history.length > 25) state.history.pop();
+
+  saveState();
+  renderAll();
+  runDispenseAnimation(p.name, qtyToDispense, lane);
+}
+
+function runDispenseAnimation(itemName, qty, lane) {
+  const badge = document.getElementById('machineStateBadge');
+  const title = document.getElementById('statusTitle');
+  const subtitle = document.getElementById('statusSubtitle');
+  const pctEl = document.getElementById('statusPercent');
+  const fill = document.getElementById('progressFill');
+
+  badge.className = 'badge low';
+  badge.textContent = 'Dispensing';
+  title.textContent = `Dispensing ${qty}× ${itemName} (Lane ${lane})...`;
+  subtitle.textContent = `Triggered ESP32-S3 at http://${espIp}.`;
+
+  let progress = 0;
+  fill.style.width = '0%';
+  pctEl.textContent = '0%';
+
+  const interval = setInterval(() => {
+    progress += 10;
+    fill.style.width = progress + '%';
+    pctEl.textContent = progress + '%';
+
+    if (progress >= 100) {
+      clearInterval(interval);
+      isDispensing = false;
+      badge.className = 'badge';
+      badge.textContent = 'Dispensed';
+      title.textContent = `Dispensed ${qty}× ${itemName}!`;
+      subtitle.textContent = 'Ready for next selection.';
+      renderDispenseMenu();
+      showToast(`Dispensed ${qty}× ${itemName} via ESP32-S3`);
+
+      clearTimeout(window.idleTimer);
+      window.idleTimer = setTimeout(() => {
+        if (!isDispensing) {
+          badge.className = 'badge';
+          badge.textContent = 'Idle';
+          title.textContent = 'Machine Ready';
+          subtitle.textContent = 'Select an item and click Dispense Now to trigger the ESP32-S3.';
+          fill.style.width = '0%';
+          pctEl.textContent = '0%';
+        }
+      }, 3200);
+    }
+  }, 110);
+}
+
+function clearHistory() {
+  state.history = [];
+  saveState();
+  renderHistory();
+  showToast('Dispense history cleared');
+}
+
+function renderDispenseMenu() {
+  syncSelectedQuantities();
+  const grid = document.getElementById('dispenseGrid');
+
+  if (!state.products.length) {
+    grid.innerHTML = '<div class="panel" style="grid-column:1/-1;color:var(--muted);">No items in inventory. Add a product below to enable dispensing.</div>';
+    return;
+  }
+
+  grid.innerHTML = state.products.map(p => {
+    const out = p.qty <= 0;
+    const qty = out ? 0 : (selectedQty[p.id] || 1);
+    return `
+      <article class="dispense-card ${out ? 'is-out' : ''}">
+        <div>
+          <div class="dispense-card-top">
+            <span class="sku-pill">${escapeHTML(p.sku)}</span>
+            ${getStatusBadge(p.qty)}
+          </div>
+          <h3 class="dispense-name">${escapeHTML(p.name)}</h3>
+          <div class="dispense-stock-row">
+            <span>Remaining stock</span>
+            <span class="dispense-stock-count">${p.qty} units</span>
+          </div>
+        </div>
+        <div class="dispense-controls">
+          <div class="qty-stepper" aria-label="Quantity selector">
+            <button type="button" onclick="changeDispenseQty(${p.id}, -1)" ${out || qty <= 1 || isDispensing ? 'disabled' : ''} aria-label="Decrease quantity">−</button>
+            <span>${qty}</span>
+            <button type="button" onclick="changeDispenseQty(${p.id}, 1)" ${out || qty >= p.qty || isDispensing ? 'disabled' : ''} aria-label="Increase quantity">+</button>
+          </div>
+          <button type="button" class="dispense-btn" onclick="dispenseItem(${p.id})" ${out || isDispensing ? 'disabled' : ''}>
+            ${out ? 'Out of Stock' : 'Dispense Now'}
+          </button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function renderHistory() {
+  const list = document.getElementById('historyList');
+  if (!state.history.length) {
+    list.innerHTML = '<div class="empty-history">No items dispensed yet. Use the menu above to place an order.</div>';
+    return;
+  }
+  list.innerHTML = state.history.map(entry => `
+    <div class="history-row">
+      <span class="history-time">${escapeHTML(entry.time)}</span>
+      <span class="history-item">${escapeHTML(entry.name)}</span>
+      <span class="history-sku">${escapeHTML(entry.sku || '—')}</span>
+      <span class="history-qty">×${entry.qty}</span>
+    </div>
+  `).join('');
+}
+
+function filterInventory() {
+  if (!isAdminUnlocked) return;
+  const query = (document.getElementById('inventorySearch')?.value || '').trim().toLowerCase();
+  const rows = document.querySelectorAll('#inventoryBody tr');
+  rows.forEach(row => {
+    const text = row.textContent.toLowerCase();
+    row.style.display = text.includes(query) ? '' : 'none';
+  });
+}
+
+function renderInventory() {
+  const lockedPanel = document.getElementById('inventoryLockedPanel');
+  const unlockedContent = document.getElementById('inventoryUnlockedContent');
+  if (lockedPanel) lockedPanel.style.display = isAdminUnlocked ? 'none' : 'block';
+  if (unlockedContent) unlockedContent.style.display = isAdminUnlocked ? 'block' : 'none';
+  if (!isAdminUnlocked) return;
+
+  const tbody = document.getElementById('inventoryBody');
+  if (!state.products.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);padding:18px 9px;">No products in inventory. Click "＋ Add product" to create one.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = state.products.map(p => `
+    <tr>
+      <td>
+        <span class="item-name">${escapeHTML(p.name)}</span>
+      </td>
+      <td>${escapeHTML(p.sku || '—')}</td>
+      <td>${p.qty} units</td>
+      <td>${getStatusBadge(p.qty)}</td>
+      <td>
+        <button type="button" class="table-action-btn" onclick="openRenameForm(${p.id})">Rename</button>
+        <button type="button" class="table-action-btn" onclick="adjustStock(${p.id}, 1)">+1</button>
+        <button type="button" class="table-action-btn" onclick="adjustStock(${p.id}, 5)">+5</button>
+        <button type="button" class="table-action-btn" onclick="adjustStock(${p.id}, -1)" ${p.qty <= 0 ? 'disabled' : ''}>-1</button>
+        <button type="button" class="table-action-btn remove" onclick="removeProduct(${p.id})">Remove</button>
+      </td>
+    </tr>
+  `).join('');
+
+  filterInventory();
+}
+
+function adjustStock(id, delta) {
+  requireAdmin('Only admin can restock or adjust inventory. Enter password to continue.', () => {
+    _adjustStockConfirmed(id, delta);
+  });
+}
+
+function _adjustStockConfirmed(id, delta) {
+  const p = state.products.find(x => x.id === id);
+  if (!p) return;
+  const nextQty = Math.max(0, p.qty + delta);
+  if (nextQty === p.qty) return;
+  p.qty = nextQty;
+  saveState();
+  renderAll();
+  const sign = delta > 0 ? '+' + delta : String(delta);
+  showToast(`${p.name} stock updated (${sign})`);
+}
+
+function generateSKU() {
+  let num = state.products.length + 1;
+  let candidate = `SLOT-${String(num).padStart(3, '0')}`;
+  while (state.products.some(p => p.sku === candidate)) {
+    num++;
+    candidate = `SLOT-${String(num).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
+function openProductForm() {
+  requireAdmin('Only admin can add inventory items. Enter password to continue.', () => {
+    _openProductFormModal();
+  });
+}
+
+function _openProductFormModal() {
+  const modal = document.getElementById('productModal');
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.getElementById('newName').focus();
+}
+
+function closeProductForm() {
+  const modal = document.getElementById('productModal');
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+document.getElementById('productForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = document.getElementById('newName').value.trim();
+  const qty = Number(document.getElementById('newQty').value);
+
+  if (!name || !Number.isInteger(qty) || qty < 0) {
+    showToast('Please enter valid product details');
+    return;
+  }
+
+  state.products.push({
+    id: Date.now(),
+    name,
+    sku: generateSKU(),
+    qty
+  });
+
+  saveState();
+  e.target.reset();
+  document.getElementById('newQty').value = '5';
+  closeProductForm();
+  renderAll();
+  showToast(`${name} added to inventory`);
+});
+
+function openRenameForm(id) {
+  requireAdmin('Only admin can rename inventory items. Enter password to continue.', () => {
+    _openRenameFormModal(id);
+  });
+}
+
+function _openRenameFormModal(id) {
+  const p = state.products.find(x => x.id === id);
+  if (!p) return;
+  document.getElementById('renameId').value = String(p.id);
+  document.getElementById('renameInput').value = p.name;
+  const modal = document.getElementById('renameModal');
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.getElementById('renameInput').focus();
+  document.getElementById('renameInput').select();
+}
+
+function closeRenameForm() {
+  const modal = document.getElementById('renameModal');
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+document.getElementById('renameForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = Number(document.getElementById('renameId').value);
+  const nextName = document.getElementById('renameInput').value.trim();
+  const p = state.products.find(x => x.id === id);
+
+  if (!p || !nextName) {
+    showToast('Please enter a valid item name');
+    return;
+  }
+
+  const oldName = p.name;
+  p.name = nextName;
+  saveState();
+  closeRenameForm();
+  renderAll();
+  showToast(`Renamed "${oldName}" to "${nextName}"`);
+});
+
+function removeProduct(id) {
+  requireAdmin('Only admin can remove inventory items. Enter password to continue.', () => {
+    const idx = state.products.findIndex(x => x.id === id);
+    if (idx === -1) return;
+    const removed = state.products[idx];
+    state.products.splice(idx, 1);
+    saveState();
+    renderAll();
+    showToast(`${removed.name} removed from inventory`);
+  });
+}
+
+document.getElementById('productModal').addEventListener('click', e => {
+  if (e.target.id === 'productModal') closeProductForm();
+});
+document.getElementById('renameModal').addEventListener('click', e => {
+  if (e.target.id === 'renameModal') closeRenameForm();
+});
+document.getElementById('adminAuthModal').addEventListener('click', e => {
+  if (e.target.id === 'adminAuthModal') closeAdminAuthModal();
+});
+
+function resetDemoData() {
+  state = {
+    products: defaultProducts.map(item => ({ ...item })),
+    history: []
+  };
+  selectedQty = {};
+  saveState();
+  renderAll();
+  showToast('Default inventory restored');
+}
+
+function renderAll() {
+  renderDispenseMenu();
+  renderHistory();
+  renderInventory();
+  renderAdminSection();
+}
+
+syncEspIpInputs();
+renderAll();
+</script>
+</body>
+</html>
