@@ -951,7 +951,7 @@ p,
           <form class="admin-form" id="adminEspForm" onsubmit="saveAdminEspSettings(event)">
             <div class="admin-field">
               <label for="adminEspIpInput">ESP32-S3 IP address</label>
-              <input id="adminEspIpInput" type="text" value="172.20.10.13" required>
+              <input id="adminEspIpInput" type="text" value="10.116.62.97" required>
             </div>
             <div class="admin-actions-row">
               <button type="submit" class="small-btn">Save controller IP</button>
@@ -1058,7 +1058,7 @@ p,
 
 <script>
 const STORAGE_KEY = 'smart_vending_machine_3slot_v3';
-const ESP_IP_STORAGE_KEY = 'smart_vending_machine_esp_ip_v1';
+const ESP_IP_STORAGE_KEY = 'smart_vending_machine_esp_ip_v2';
 const ADMIN_PASS_STORAGE_KEY = 'smart_vending_machine_admin_pass_v1';
 const DEFAULT_ESP_IP = '10.116.62.97';
 const DEFAULT_ADMIN_PASSWORD = 'admin123';
@@ -1111,8 +1111,8 @@ function applyEspIp(rawValue) {
   } catch (err) {
     console.warn('Could not save ESP IP:', err);
   }
-  setEspReachable(true);
   showToast(`ESP32-S3 target set to http://${cleaned}`);
+  syncStockFromEsp32();
 }
 
 function saveEspIp() {
@@ -1126,18 +1126,86 @@ function saveAdminEspSettings(event) {
   applyEspIp(adminInput ? adminInput.value : '');
 }
 
-async function testEsp32Connection() {
-  const url = `http://${espIp}/`;
+function applyStockFromEsp32(stockArray, recordExternalDrops = false) {
+  if (!Array.isArray(stockArray)) return false;
+  let changed = false;
+
+  state.products.forEach(p => {
+    const lane = getLaneForProduct(p);
+    if (lane && typeof stockArray[lane - 1] === 'number') {
+      const espQty = stockArray[lane - 1];
+      if (p.qty !== espQty) {
+        if (recordExternalDrops && espQty < p.qty) {
+          const dropped = p.qty - espQty;
+          const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          state.history.unshift({
+            time: timeStr,
+            name: `${p.name} (Keypad)`,
+            sku: p.sku,
+            qty: dropped
+          });
+          if (state.history.length > 25) state.history.pop();
+        }
+        p.qty = espQty;
+        changed = true;
+      }
+    }
+  });
+
+  if (changed) {
+    saveState();
+    renderAll();
+  }
+  return changed;
+}
+
+async function syncStockFromEsp32() {
+  if (isDispensing) return;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), 3000);
   try {
-    await fetch(url, {
-      mode: 'no-cors',
+    const res = await fetch(`http://${espIp}/status`, {
       cache: 'no-store',
       signal: controller.signal
     });
+    if (!res.ok) return;
+    const data = await res.json();
     setEspReachable(true);
-    showToast(`ESP32-S3 reachable at http://${espIp}`);
+    applyStockFromEsp32(data.stock, true);
+  } catch (err) {
+    // Keep polling silently on transient network hiccups
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function pushLaneStockToEsp32(lane, qty) {
+  try {
+    const res = await fetch(`http://${espIp}/setstock?lane=${lane}&qty=${qty}`, {
+      cache: 'no-store'
+    });
+    if (res.ok) {
+      setEspReachable(true);
+    }
+  } catch (err) {
+    console.warn('Could not push stock update to ESP32-S3:', err);
+  }
+}
+
+async function testEsp32Connection() {
+  const url = `http://${espIp}/status`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(url, {
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    setEspReachable(true);
+    applyStockFromEsp32(data.stock, false);
+    showToast(`ESP32-S3 connected & synced at http://${espIp}`);
   } catch (err) {
     setEspReachable(false);
     showToast(`Could not reach ESP32-S3 at http://${espIp}`);
@@ -1348,17 +1416,18 @@ function getLaneForProduct(product) {
 }
 
 async function triggerEsp32Lane(lane) {
-  const url = `http://${espIp}/dispense?lane=${lane}`;
+  const url = `http://${espIp}/dispense?lane=${lane}&format=json`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    await fetch(url, {
-      mode: 'no-cors',
+    const res = await fetch(url, {
       cache: 'no-store',
       signal: controller.signal
     });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
     setEspReachable(true);
-    return true;
+    return data;
   } catch (err) {
     setEspReachable(false);
     throw err;
@@ -1397,9 +1466,18 @@ async function dispenseItem(id) {
   title.textContent = `Sending Lane ${lane} command...`;
   subtitle.textContent = `Contacting ESP32-S3 at http://${espIp}/dispense?lane=${lane}`;
 
+  let detectedCount = 0;
+  let lastStock = null;
+
   try {
     for (let i = 0; i < qtyToDispense; i++) {
-      await triggerEsp32Lane(lane);
+      const result = await triggerEsp32Lane(lane);
+      if (result && result.detected) {
+        detectedCount++;
+      }
+      if (result && Array.isArray(result.stock)) {
+        lastStock = result.stock;
+      }
     }
   } catch (err) {
     isDispensing = false;
@@ -1412,11 +1490,28 @@ async function dispenseItem(id) {
     return;
   }
 
-  p.qty -= qtyToDispense;
+  if (lastStock) {
+    applyStockFromEsp32(lastStock, false);
+  } else if (detectedCount > 0) {
+    p.qty = Math.max(0, p.qty - detectedCount);
+  }
+
   if (p.qty === 0) {
     selectedQty[id] = 0;
   } else {
     selectedQty[id] = Math.min(selectedQty[id] || 1, p.qty);
+  }
+
+  if (detectedCount === 0) {
+    isDispensing = false;
+    badge.className = 'badge low';
+    badge.textContent = 'No Drop';
+    title.textContent = `No item detected on Lane ${lane}`;
+    subtitle.textContent = 'Motor spun, but IR sensors did not detect a drop. Stock unchanged.';
+    saveState();
+    renderAll();
+    showToast(`No IR drop detected for ${p.name} — stock unchanged`);
+    return;
   }
 
   const now = new Date();
@@ -1425,13 +1520,13 @@ async function dispenseItem(id) {
     time: timeStr,
     name: p.name,
     sku: p.sku,
-    qty: qtyToDispense
+    qty: detectedCount
   });
   if (state.history.length > 25) state.history.pop();
 
   saveState();
   renderAll();
-  runDispenseAnimation(p.name, qtyToDispense, lane);
+  runDispenseAnimation(p.name, detectedCount, lane);
 }
 
 function runDispenseAnimation(itemName, qty, lane) {
@@ -1444,7 +1539,7 @@ function runDispenseAnimation(itemName, qty, lane) {
   badge.className = 'badge low';
   badge.textContent = 'Dispensing';
   title.textContent = `Dispensing ${qty}× ${itemName} (Lane ${lane})...`;
-  subtitle.textContent = `Triggered ESP32-S3 at http://${espIp}.`;
+  subtitle.textContent = `IR drop verified by ESP32-S3 at http://${espIp}.`;
 
   let progress = 0;
   fill.style.width = '0%';
@@ -1463,7 +1558,7 @@ function runDispenseAnimation(itemName, qty, lane) {
       title.textContent = `Dispensed ${qty}× ${itemName}!`;
       subtitle.textContent = 'Ready for next selection.';
       renderDispenseMenu();
-      showToast(`Dispensed ${qty}× ${itemName} via ESP32-S3`);
+      showToast(`Dispensed ${qty}× ${itemName} (IR verified)`);
 
       clearTimeout(window.idleTimer);
       window.idleTimer = setTimeout(() => {
@@ -1599,6 +1694,10 @@ function _adjustStockConfirmed(id, delta) {
   const nextQty = Math.max(0, p.qty + delta);
   if (nextQty === p.qty) return;
   p.qty = nextQty;
+  const lane = getLaneForProduct(p);
+  if (lane) {
+    pushLaneStockToEsp32(lane, p.qty);
+  }
   saveState();
   renderAll();
   const sign = delta > 0 ? '+' + delta : String(delta);
@@ -1644,12 +1743,18 @@ document.getElementById('productForm').addEventListener('submit', e => {
     return;
   }
 
-  state.products.push({
+  const newItem = {
     id: Date.now(),
     name,
     sku: generateSKU(),
     qty
-  });
+  };
+  state.products.push(newItem);
+
+  const lane = getLaneForProduct(newItem);
+  if (lane) {
+    pushLaneStockToEsp32(lane, newItem.qty);
+  }
 
   saveState();
   e.target.reset();
@@ -1730,6 +1835,10 @@ function resetDemoData() {
     history: []
   };
   selectedQty = {};
+  state.products.forEach(p => {
+    const lane = getLaneForProduct(p);
+    if (lane) pushLaneStockToEsp32(lane, p.qty);
+  });
   saveState();
   renderAll();
   showToast('Default inventory restored');
@@ -1744,6 +1853,8 @@ function renderAll() {
 
 syncEspIpInputs();
 renderAll();
+syncStockFromEsp32();
+setInterval(syncStockFromEsp32, 2000);
 </script>
 </body>
 </html>
